@@ -101,6 +101,18 @@ def find_doubts(events: Sequence[Event], settings: Verify) -> None:
             second.doubts.append(f"{gap:.2f} s after {first.id}")
 
 
+def in_words(value: object) -> str:
+    """A description as text. Models often nest one, such as {"type": "car", "colour": "red"}."""
+    if isinstance(value, dict):
+        parts = [
+            in_words(v) if isinstance(v, dict) else f"{k} {in_words(v)}" for k, v in value.items()
+        ]
+        return ", ".join(parts)
+    if isinstance(value, list):
+        return ", ".join(map(in_words, value))
+    return str(value)
+
+
 def parse_answer(text: str) -> tuple[str, str]:
     """The outcome and the reason in a reply. A reply that breaks the format counts as unsure.
 
@@ -117,7 +129,7 @@ def parse_answer(text: str) -> tuple[str, str]:
     outcome = OUTCOMES.get(str(found.get("answer")))
     if outcome is None:
         return "unsure", "the model's reply was not in the requested form"
-    first, second = (str(found.get(k, "not described"))[:150] for k in ("first", "second"))
+    first, second = (in_words(found.get(k, "not described"))[:150] for k in ("first", "second"))
     return outcome, f"before: {first}; after: {second}"
 
 

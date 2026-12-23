@@ -204,6 +204,12 @@ def test_finished_verdicts_survive_a_lost_server(run: Run, store: RunStore) -> N
     assert verify_run(saved, store, Scripted(YES))["checked"] == 1
 
 
+def test_nested_descriptions_become_words() -> None:
+    car = '{"type": "car", "driver": {"helmet": "none"}, "load": ["box", "bag"]}'
+    _, reason = parse_answer(f'{{"first": {car}, "second": "red bus", "answer": "different"}}')
+    assert reason == "before: type car, helmet none, load box, bag; after: red bus"
+
+
 @pytest.mark.parametrize(
     ("reply", "outcome"),
     [
