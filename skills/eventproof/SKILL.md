@@ -10,8 +10,8 @@ class. Answer from events, never from an impression of the video.
 
 ## Steps
 
-1. **Look first.** Get the size and length of the video (`list_videos`, or the first lines of
-   `eventproof count --help` on the command line). Coordinates are pixels, origin at the top left.
+1. **Look first.** Get the size and length of the video: `list_videos`, or `eventproof info VIDEO`
+   on the command line. Coordinates are pixels, origin at the top left.
 2. **Draw the line where wheels touch the road.** A vehicle counts when the bottom centre of its
    box crosses the segment. Put the line across one lane or movement, away from places where
    vehicles stop or hide each other, and let it end where the lane ends.
@@ -19,8 +19,10 @@ class. Answer from events, never from an impression of the video.
    the run id: the run is saved with its settings, input digest and events.
 4. **Read `doubts`.** An event has doubts when its class votes disagree, it was seen in few frames,
    or it is close in time to another one. No doubts means nothing to check.
-5. **Verify what matters.** `verify_events` or `eventproof verify RUN -e e4`. It is slow, so name
-   the events the question depends on. Rejected events leave the totals; `unsure` ones stay.
+5. **Verify what matters.** `verify_events` or `eventproof verify RUN -e e4`. A model compares the
+   vehicle before and after the line and says whether it is the same one. It is slow, so name the
+   events the question depends on. Rejected events leave the totals; `unsure` ones stay. It cannot
+   find vehicles that were never counted.
 6. **Look at the evidence before you disagree with a verdict.** `get_evidence`, or the pictures in
    `runs/<id>/evidence/`.
 

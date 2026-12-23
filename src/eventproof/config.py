@@ -51,7 +51,7 @@ class Verify(Model):
         0.5, ge=0, description="Check events this close in seconds to another on the same line"
     )
     seconds: float = Field(1.5, gt=0, le=10, description="Video shown on each side of the event")
-    frames: int = Field(8, ge=2, le=32, description="Frames shown per event")
+    frames: int = Field(8, ge=2, le=32, description="Frames kept per event for people to look at")
     timeout: float = Field(60, gt=0, description="Seconds to wait for one answer")
 
 

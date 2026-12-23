@@ -128,7 +128,7 @@ def build(
             list[str] | None, Field(description="Events to check; every doubtful one if left out")
         ] = None,
     ) -> Summary:
-        """Show events to a vision language model, which confirms or rejects each of them.
+        """Ask a vision language model whether each event is one vehicle, not a mix of two.
 
         Rejected events no longer count in the totals. This is slow: name only the events
         that matter to the question.
@@ -141,11 +141,12 @@ def build(
 
     @server.tool()
     def get_evidence(run_id: str, event_id: str) -> list[Image]:
-        """The frames a verdict was based on, in order of time."""
+        """The two photos the model compared, then frames of the event with line and box drawn."""
         for event in store.load(run_id).events:
             if event.id == event_id and event.verdict:
                 folder = store.folder(run_id)
-                return [Image(path=folder / name) for name in event.verdict.evidence]
+                shown = [*event.verdict.evidence, *event.verdict.context]
+                return [Image(path=folder / name) for name in shown]
         raise ValueError(f"run {run_id} has no checked event {event_id}; use verify_events first")
 
     return server

@@ -12,8 +12,10 @@ import httpx
 import numpy as np
 import pytest
 from mcp import Client
+from typer.testing import CliRunner
 
 from eventproof import pipeline
+from eventproof.cli import app
 from eventproof.config import Config, ConfigError, Verify, parse
 from eventproof.runs import Run, RunNotFoundError, RunStore
 from eventproof.server import build
@@ -56,8 +58,8 @@ class Scripted:
         return self.replies.pop(0), 100, 20
 
 
-YES = '{"answer": "crossed", "reason": "The car passes the line."}'
-NO = '{"answer": "not_crossed", "reason": "It stops before the line."}'
+YES = '{"first": "white car", "second": "white car", "answer": "same"}'
+NO = '{"first": "white car", "second": "red bus", "answer": "different"}'
 
 
 @pytest.fixture
@@ -110,6 +112,11 @@ def test_a_bad_configuration_says_what_is_wrong(raw: object, problem: str) -> No
         parse(raw)
 
 
+def test_info_prints_the_size_lines_are_placed_by(video: Path) -> None:
+    result = CliRunner().invoke(app, ["info", str(video)])
+    assert result.stdout == "320x240  3.0 s  20 frames/s\n"
+
+
 def test_a_run_is_saved_and_read_back(run: Run, store: RunStore, video: Path) -> None:
     assert [(e.id, e.label, e.direction) for e in run.events] == [
         ("e1", "car", "forward"),
@@ -145,13 +152,29 @@ def test_a_rejected_event_leaves_the_total(run: Run, store: RunStore) -> None:
     model = Scripted(YES, NO)
     assert verify_run(run, store, model) == {"checked": 2, "confirmed": 1, "rejected": 1}
     assert run.totals()["road"]["forward"] == {"car": 1}
-    assert "moving down the picture" in model.prompts[0]
-    assert model.shown == [8, 8]
+    assert model.shown == [2, 2]
+    # A question that mentions the event is answered with a yes.
+    assert not any(word in model.prompts[0] for word in ("cross", "line", "track"))
     saved = store.load(run.id)
     assert saved == run
     verdict = saved.events[1].verdict
     assert verdict is not None
-    assert all((store.folder(run.id) / name).stat().st_size > 0 for name in verdict.evidence)
+    assert verdict.reason == "before: white car; after: red bus"
+    kept = [*verdict.evidence, *verdict.context]
+    assert len(kept) == 2 + 8
+    assert all((store.folder(run.id) / name).stat().st_size > 0 for name in kept)
+
+
+def test_nothing_to_compare_is_unsure_without_asking(run: Run, store: RunStore) -> None:
+    event = run.events[0]
+    trails = store.trails(run.id)
+    trails[event.track] = [p for p in trails[event.track] if p[0] <= event.t]
+    store.save(run, trails)
+    model = Scripted()
+    verify_run(run, store, model, only=[event.id])
+    assert event.verdict is not None
+    assert event.verdict.outcome == "unsure"
+    assert model.prompts == []
 
 
 def test_finished_verdicts_survive_a_lost_server(run: Run, store: RunStore) -> None:
@@ -168,10 +191,14 @@ def test_finished_verdicts_survive_a_lost_server(run: Run, store: RunStore) -> N
     [
         (YES, "confirmed"),
         (f"<think>maybe {NO}</think>\n```json\n{YES}\n```", "confirmed"),
-        ('{"answer": "unclear", "reason": "hidden"}', "unsure"),
+        (
+            '{"first": {"type": "car"}, "second": {"type": "bus"}, "answer": "different"}',
+            "rejected",
+        ),
+        ('{"answer": "unclear"}', "unsure"),
         ('{"answer": "definitely"}', "unsure"),
-        ('{"answer": ["crossed"]}', "unsure"),
-        ("Yes, it crossed.", "unsure"),
+        ('{"answer": ["same"]}', "unsure"),
+        ("They are the same.", "unsure"),
         ("", "unsure"),
     ],
 )
@@ -190,7 +217,7 @@ def test_the_chat_request_carries_the_frames() -> None:
         )
 
     client = httpx.Client(transport=httpx.MockTransport(answer))
-    assert ChatModel(Verify(), client).ask("Did it cross?", [b"a", b"b"]) == (YES, 7, 3)
+    assert ChatModel(Verify(), client).ask("The same?", [b"a", b"b"]) == (YES, 7, 3)
     assert seen["url"] == "http://localhost:8000/v1/chat/completions"
     assert [p["type"] for p in seen["messages"][0]["content"]] == ["image_url", "image_url", "text"]
 
@@ -238,7 +265,7 @@ async def test_an_agent_can_count_verify_and_see_the_evidence(
         evidence = await agent.call_tool(
             "get_evidence", {"run_id": result["run_id"], "event_id": "e2"}
         )
-        assert [c.type for c in evidence.content] == ["image"] * 8
+        assert [c.type for c in evidence.content] == ["image"] * 10
 
 
 @pytest.mark.anyio

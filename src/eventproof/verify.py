@@ -1,15 +1,18 @@
 """A second look at doubtful events by a vision language model.
 
-The detector is fast and sees every frame, but it miscounts when vehicles hide each other.
-A vision language model is slow, so it is only shown the events that look doubtful: the
-frames around the crossing, with the line and the vehicle in question drawn in.
+Whether a path crosses a line is geometry, and the tracker computes it exactly. What it cannot
+know is whether the path belongs to one vehicle: when vehicles hide each other, a box can jump
+from one to the next and draw a crossing that nobody made. So the model is asked only that. It
+sees the vehicle before and after the line, and says whether the two are the same.
+
+The question does not mention the event. Told that a tracker had reported a crossing, the model
+agreed, also when the line was drawn where the vehicle never went.
 """
 
 from __future__ import annotations
 
 import base64
 import json
-import re
 import time
 from collections.abc import Sequence
 from itertools import pairwise
@@ -25,20 +28,15 @@ from .detector import Image, frames_at
 from .runs import Event, Run, RunStore, Trail, Verdict
 
 PROMPT = """\
-These {count} frames are {seconds:.1f} seconds of a fixed street camera, in order of time.
-A yellow line is drawn across the road. A tracker reports that the vehicle in the red box, \
-a {label}, crossed the yellow line {motion}.
+Two photos from the same street camera, {gap:.1f} seconds apart. Each shows one vehicle in the \
+middle. They may be the same vehicle seen twice, or two different vehicles.
+Compare the type, the colour, the rider's clothes and helmet, and the load.
+Answer with JSON only, each description in at most eight words:
+{{"first": "<vehicle in photo 1>", "second": "<vehicle in photo 2>", \
+"answer": "same" | "different" | "unclear"}}"""
 
-Follow the vehicle in the red box through the frames. Judge only that vehicle:
-- "crossed": it is one real vehicle and its wheels pass from one side of the line to the other.
-- "not_crossed": it stays on one side, or the box jumps from one vehicle to another, or there \
-is no vehicle in it.
-- "unclear": it is hidden too much to tell.
-
-Answer with JSON only: {{"answer": "crossed" | "not_crossed" | "unclear", \
-"reason": "<one short sentence about what you see>"}}"""
-
-OUTCOMES = {"crossed": "confirmed", "not_crossed": "rejected", "unclear": "unsure"}
+OUTCOMES = {"same": "confirmed", "different": "rejected", "unclear": "unsure"}
+PHOTO = 336  # pixels along the longer side
 
 
 class VerifierError(RuntimeError):
@@ -73,7 +71,7 @@ class ChatModel:
             "model": self.name,
             "messages": [{"role": "user", "content": [*images, {"type": "text", "text": prompt}]}],
             "temperature": 0,
-            "max_tokens": 300,
+            "max_tokens": 160,
         }
         try:
             response = self._client.post(self._url, json=body)
@@ -105,23 +103,53 @@ def find_doubts(events: Sequence[Event], settings: Verify) -> None:
 def parse_answer(text: str) -> tuple[str, str]:
     """The outcome and the reason in a reply. A reply that breaks the format counts as unsure.
 
-    Reasoning models may think aloud first, so the last JSON object is the answer.
+    Reasoning models may think aloud first, so the last object with an answer is the one.
     """
-    for found in reversed(re.findall(r"\{[^{}]*\}", text)):
+    decoder, found = json.JSONDecoder(), {}
+    for start in (i for i, c in enumerate(text) if c == "{"):
         try:
-            answer = json.loads(found)
+            value, _ = decoder.raw_decode(text, start)
         except ValueError:
             continue
-        outcome = OUTCOMES.get(str(answer.get("answer")))
-        if outcome:
-            return outcome, str(answer.get("reason", "")).strip()[:300]
-    return "unsure", "the model's reply was not in the requested form"
+        if "answer" in value:
+            found = value
+    outcome = OUTCOMES.get(str(found.get("answer")))
+    if outcome is None:
+        return "unsure", "the model's reply was not in the requested form"
+    first, second = (str(found.get(k, "not described"))[:150] for k in ("first", "second"))
+    return outcome, f"before: {first}; after: {second}"
 
 
-def draw_evidence(
-    video: Path, event: Event, line: Line, trail: Trail, settings: Verify, duration: float
+def take_photos(
+    video: Path, event: Event, trail: Trail, settings: Verify
 ) -> tuple[list[Image], float]:
-    """Frames around the event, cropped to the vehicle's path, with line and vehicle drawn."""
+    """The vehicle before and after the line, and the seconds between the two photos.
+
+    Empty when the vehicle was followed on one side only: there is nothing to compare.
+    """
+    before = [p for p in trail if event.t - settings.seconds <= p[0] <= event.t]
+    after = [p for p in trail if event.t < p[0] <= event.t + settings.seconds]
+    if not before or not after:
+        return [], 0
+    ends = (before[0], after[-1])
+    photos = []
+    for (_, cx, cy, w, h), frame in zip(ends, frames_at(video, [p[0] for p in ends]), strict=True):
+        height, width = frame.shape[:2]
+        reach = 0.65 * max(w, h)
+        x0, y0 = int(max(cx - reach, 0)), int(max(cy - reach, 0))
+        x1, y1 = int(min(cx + reach, width)), int(min(cy + reach, height))
+        photo = frame[y0:y1, x0:x1]
+        scale = PHOTO / max(photo.shape[:2])
+        how = cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA
+        resized = cv2.resize(photo, None, fx=scale, fy=scale, interpolation=how)
+        photos.append(np.asarray(resized, np.uint8))
+    return photos, ends[1][0] - ends[0][0]
+
+
+def draw_context(
+    video: Path, event: Event, line: Line, trail: Trail, settings: Verify, duration: float
+) -> list[Image]:
+    """The event for a person: frames around it, with the line and the followed box drawn in."""
     start = max(event.t - settings.seconds, 0)
     end = min(event.t + settings.seconds, duration)
     times = np.linspace(start, end, settings.frames).tolist()
@@ -145,31 +173,38 @@ def draw_evidence(
             corner = (round(cx - w / 2), round(cy - h / 2))
             cv2.rectangle(shown, corner, (round(cx + w / 2), round(cy + h / 2)), (40, 40, 255), 2)
         out.append(shown[y0:y1, x0:x1])
-    return out, end - start
+    return out
 
 
 def verify_event(run: Run, event: Event, store: RunStore, model: VisionModel) -> Verdict:
-    settings, folder = run.config.verify, store.folder(run.id)
-    line = run.config.lines[event.line]
+    settings, video = run.config.verify, Path(run.input.path)
     trail = store.trails(run.id).get(event.track, [])
-    frames, seconds = draw_evidence(
-        Path(run.input.path), event, line, trail, settings, run.input.seconds
-    )
-    (folder / "evidence").mkdir(exist_ok=True)
-    names, images = [], []
-    for n, frame in enumerate(frames, 1):
-        ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
-        if not ok:
-            raise VerifierError(f"frame {n} of {event.id} does not encode")
-        names.append(f"evidence/{event.id}-{n:02d}.jpg")
-        images.append(encoded.tobytes())
-        (folder / names[-1]).write_bytes(images[-1])
-    prompt = PROMPT.format(
-        count=len(images), seconds=seconds, label=event.label, motion=_motion(line, event)
-    )
+    folder = store.folder(run.id) / "evidence"
+    folder.mkdir(exist_ok=True)
+
+    def save(images: Sequence[Image], kind: str) -> list[tuple[str, bytes]]:
+        out = []
+        for n, image in enumerate(images, 1):
+            ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 90])
+            if not ok:
+                raise VerifierError(f"{kind} {n} of {event.id} does not encode")
+            name = f"{event.id}-{kind}-{n}.jpg"
+            (folder / name).write_bytes(encoded.tobytes())
+            out.append((f"evidence/{name}", encoded.tobytes()))
+        return out
+
+    line = run.config.lines[event.line]
+    context = save(draw_context(video, event, line, trail, settings, run.input.seconds), "context")
+    images, gap = take_photos(video, event, trail, settings)
+    photos = save(images, "photo")
+    outcome, reason = "unsure", "the vehicle was followed on one side of the line only"
+    prompt_tokens = completion_tokens = 0
     began = time.perf_counter()
-    text, prompt_tokens, completion_tokens = model.ask(prompt, images)
-    outcome, reason = parse_answer(text)
+    if photos:
+        text, prompt_tokens, completion_tokens = model.ask(
+            PROMPT.format(gap=gap), [data for _, data in photos]
+        )
+        outcome, reason = parse_answer(text)
     return Verdict.model_validate(
         {
             "outcome": outcome,
@@ -178,19 +213,10 @@ def verify_event(run: Run, event: Event, store: RunStore, model: VisionModel) ->
             "seconds": round(time.perf_counter() - began, 3),
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
-            "evidence": names,
+            "evidence": [name for name, _ in photos],
+            "context": [name for name, _ in context],
         }
     )
-
-
-def _motion(line: Line, event: Event) -> str:
-    """The direction in words: "forward" means nothing to someone looking at the picture."""
-    dx, dy = line.b[0] - line.a[0], line.b[1] - line.a[1]
-    sign = 1 if event.direction == "forward" else -1
-    x, y = -dy * sign, dx * sign  # the normal that points to the side it moves to
-    if abs(x) > abs(y):
-        return "from left to right" if x > 0 else "from right to left"
-    return "moving down the picture" if y > 0 else "moving up the picture"
 
 
 def verify_run(

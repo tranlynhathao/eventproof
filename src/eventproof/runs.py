@@ -40,7 +40,8 @@ class Verdict(Record):
     seconds: float = Field(description="Time the model took to answer")
     prompt_tokens: int = 0
     completion_tokens: int = 0
-    evidence: list[str] = Field(description="Frames the model saw, relative to the run")
+    evidence: list[str] = Field(description="Photos the model compared, relative to the run")
+    context: list[str] = Field(default=[], description="Frames of the event, for people")
 
 
 class Event(Record):
