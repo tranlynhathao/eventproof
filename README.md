@@ -23,7 +23,7 @@ Needs [uv](https://docs.astral.sh/uv/).
 ```sh
 git clone https://github.com/tranlynhathao/eventproof && cd eventproof && uv sync
 uv run eventproof fetch                                      # the detector, 21 MB
-uv run eventproof info street.mp4                            # size in pixels, to place lines by
+uv run eventproof info street.mp4                            # its size in pixels
 uv run eventproof count street.mp4 -c examples/street.yaml   # count, and save the run
 uv run eventproof mcp videos/                                # the same tools for an agent
 ```
