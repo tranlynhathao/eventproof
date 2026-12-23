@@ -1,0 +1,19 @@
+{
+  "note": "Counting lines in pixels of the stabilised 1280 px clips. A vehicle counts when the bottom centre of its box crosses the segment. Forward means towards larger x for a line drawn upwards, and towards the camera for a line drawn left to right.",
+  "39119259": {
+    "west": { "a": [240, 700], "b": [240, 450] },
+    "south-east": { "a": [760, 560], "b": [1278, 560] }
+  },
+  "36135626": {
+    "centre": { "a": [600, 600], "b": [600, 331] }
+  },
+  "31934337": {
+    "oncoming": { "a": [370, 535], "b": [670, 535] }
+  },
+  "13275194": {
+    "left turn": { "a": [250, 520], "b": [250, 270] }
+  },
+  "13275193": {
+    "away": { "a": [1275, 420], "b": [485, 420] }
+  }
+}
