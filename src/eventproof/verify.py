@@ -24,7 +24,7 @@ import httpx
 import numpy as np
 
 from .config import Line, Verify
-from .detector import Image, frames_at
+from .detector import Image, frames_at, probe
 from .runs import Event, Run, RunStore, Trail, Verdict
 
 PROMPT = """\
@@ -37,6 +37,7 @@ Answer with JSON only, each description in at most eight words:
 
 OUTCOMES = {"same": "confirmed", "different": "rejected", "unclear": "unsure"}
 PHOTO = 336  # pixels along the longer side
+EDGE = 4  # pixels; a box this close to the edge of the picture is cut off by it
 
 
 class VerifierError(RuntimeError):
@@ -131,7 +132,21 @@ def take_photos(
     after = [p for p in trail if event.t < p[0] <= event.t + settings.seconds]
     if not before or not after:
         return [], 0
-    ends = (before[0], after[-1])
+    size = probe(video)
+
+    def whole(point: tuple[float, float, float, float, float]) -> bool:
+        """Not cut off by the edge of the picture, where little of a vehicle is left to compare."""
+        _, cx, cy, w, h = point
+        return (
+            min(cx - w / 2, cy - h / 2) > EDGE
+            and cx + w / 2 < size.width - EDGE
+            and cy + h / 2 < size.height - EDGE
+        )
+
+    ends = (
+        next(filter(whole, before), before[0]),
+        next(filter(whole, reversed(after)), after[-1]),
+    )
     photos = []
     for (_, cx, cy, w, h), frame in zip(ends, frames_at(video, [p[0] for p in ends]), strict=True):
         height, width = frame.shape[:2]

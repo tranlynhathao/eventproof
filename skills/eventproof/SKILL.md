@@ -21,9 +21,9 @@ class. Answer from events, never from an impression of the video.
    or it is close in time to another one. No doubts means nothing to check.
 5. **Verify what matters.** `verify_events` or `eventproof verify RUN -e e4`. A model compares the
    vehicle before and after the line and says whether it is the same one. It is slow, so name the
-   events the question depends on. Rejected events leave the totals; `unsure` ones stay. It cannot
-   find vehicles that were never counted.
-6. **Look at the evidence before you disagree with a verdict.** `get_evidence`, or the pictures in
+   events the question depends on. The totals do not change: the model rejects many correct events
+   too, so `rejected` means "look at this one". It cannot find vehicles that were never counted.
+6. **Look at the evidence before you repeat a verdict.** `get_evidence`, or the pictures in
    `runs/<id>/evidence/`.
 
 ## Directions
@@ -34,7 +34,7 @@ for a line drawn from left to right. Swap `a` and `b` to swap the two.
 ## Reporting
 
 Give the total per line, direction and class, then the run id, how many events were checked and
-how many were rejected. Name uncertain events by id and time. Say which video and which part of it
+which ones were rejected, by id and time, as events to review. Say which video and which part of it
 was counted; do not scale a short clip up to an hourly rate without saying so.
 
 ## When it fails

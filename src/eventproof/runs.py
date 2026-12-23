@@ -58,9 +58,8 @@ class Event(Record):
     verdict: Verdict | None = None
 
     @property
-    def counted(self) -> bool:
-        """An event stands unless a check rejected it."""
-        return self.verdict is None or self.verdict.outcome != "rejected"
+    def rejected(self) -> bool:
+        return self.verdict is not None and self.verdict.outcome == "rejected"
 
 
 class Input(Record):
@@ -84,12 +83,12 @@ class Run(Record):
     events: list[Event]
 
     def totals(self) -> dict[str, dict[str, dict[str, int]]]:
-        """Standing events per line, direction and class."""
+        """Events per line, direction and class."""
         out: dict[str, dict[str, dict[str, int]]] = {
             line: {"forward": {}, "backward": {}} for line in self.config.lines
         }
         for e in self.events:
-            if e.counted:
+            if not (e.rejected and self.config.verify.exclude_rejected):
                 bucket = out[e.line][e.direction]
                 bucket[e.label] = bucket.get(e.label, 0) + 1
         return out

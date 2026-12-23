@@ -21,7 +21,7 @@ from eventproof.config import Config, ConfigError, Verify, parse
 from eventproof.runs import Run, RunNotFoundError, RunStore
 from eventproof.server import build
 from eventproof.tracking import Detection
-from eventproof.verify import ChatModel, VerifierError, parse_answer, verify_run
+from eventproof.verify import ChatModel, VerifierError, parse_answer, take_photos, verify_run
 
 LINES = {"road": {"a": [0, 120], "b": [320, 120]}}
 
@@ -152,10 +152,13 @@ def test_close_events_are_doubtful(run: Run) -> None:
     assert run.events[1].doubts == ["0.20 s after e1"]
 
 
-def test_a_rejected_event_leaves_the_total(run: Run, store: RunStore) -> None:
+def test_a_rejected_event_is_marked_and_still_counts(run: Run, store: RunStore) -> None:
     model = Scripted(YES, NO)
     assert verify_run(run, store, model) == {"checked": 2, "confirmed": 1, "rejected": 1}
-    assert run.totals()["road"]["forward"] == {"car": 1}
+    assert run.totals()["road"]["forward"] == {"car": 2}
+    strict = parse({"lines": LINES, "verify": {"exclude_rejected": True}})
+    without = run.model_copy(update={"config": strict})
+    assert without.totals()["road"]["forward"] == {"car": 1}
     assert model.shown == [2, 2]
     # A question that mentions the event is answered with a yes.
     assert not any(word in model.prompts[0] for word in ("cross", "line", "track"))
@@ -179,6 +182,17 @@ def test_nothing_to_compare_is_unsure_without_asking(run: Run, store: RunStore) 
     assert event.verdict is not None
     assert event.verdict.outcome == "unsure"
     assert model.prompts == []
+
+
+def test_photos_show_the_whole_vehicle_where_there_is_one(run: Run, video: Path) -> None:
+    event = run.events[0].model_copy(update={"t": 1.0})
+    whole = [(0.4, 80.0, 60.0, 40.0, 40.0), (1.6, 80.0, 150.0, 40.0, 40.0)]
+    cut_off = [(0.1, 80.0, 10.0, 40.0, 40.0), (2.0, 80.0, 230.0, 40.0, 40.0)]
+    _, gap = take_photos(video, event, sorted(whole + cut_off), Verify())
+    assert gap == pytest.approx(1.2)
+    photos, gap = take_photos(video, event, cut_off, Verify())
+    assert len(photos) == 2
+    assert gap == pytest.approx(1.9)
 
 
 def test_finished_verdicts_survive_a_lost_server(run: Run, store: RunStore) -> None:
@@ -264,7 +278,7 @@ async def test_an_agent_can_count_verify_and_see_the_evidence(
 
         checked = await agent.call_tool("verify_events", {"run_id": result["run_id"]})
         assert checked.structured_content is not None
-        assert checked.structured_content["totals"]["road"]["forward"] == {"car": 1}
+        assert checked.structured_content["totals"]["road"]["forward"] == {"car": 2}
 
         evidence = await agent.call_tool(
             "get_evidence", {"run_id": result["run_id"], "event_id": "e2"}

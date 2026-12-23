@@ -39,7 +39,7 @@ class Summary(BaseModel):
     run_id: str
     video: str
     totals: dict[str, dict[str, dict[str, int]]] = Field(
-        description="Vehicles per line, direction and class, without rejected events"
+        description="Vehicles per line, direction and class"
     )
     doubtful: list[str] = Field(description="Ids of events worth checking with verify_events")
     events: list[Event]
@@ -130,8 +130,8 @@ def build(
     ) -> Summary:
         """Ask a vision language model whether each event is one vehicle, not a mix of two.
 
-        Rejected events no longer count in the totals. This is slow: name only the events
-        that matter to the question.
+        The model is often wrong, so a rejected event is one to look at with get_evidence, and
+        the totals stay as they are. This is slow: name only the events that matter.
         """
         run = store.load(run_id)
         await anyio.to_thread.run_sync(

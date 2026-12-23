@@ -53,6 +53,9 @@ class Verify(Model):
     seconds: float = Field(1.5, gt=0, le=10, description="Video shown on each side of the event")
     frames: int = Field(8, ge=2, le=32, description="Frames kept per event for people to look at")
     timeout: float = Field(60, gt=0, description="Seconds to wait for one answer")
+    exclude_rejected: bool = Field(
+        False, description="Leave events the model rejects out of the totals, unseen by a person"
+    )
 
 
 class Config(Model):
