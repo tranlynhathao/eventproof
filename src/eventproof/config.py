@@ -56,7 +56,7 @@ class Verify(Model):
 
 
 class Config(Model):
-    lines: dict[str, Line] = Field(min_length=1, description="Counting lines by name")
+    lines: dict[str, Line] = Field({}, description="Counting lines by name")
     detector: Path = Field(Path("models/dfine-s.onnx"), description="ONNX vehicle detector")
     rate: float = Field(10, gt=0, le=60, description="Frames examined per second of video")
     verify: Verify = Verify()

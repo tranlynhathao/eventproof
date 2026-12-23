@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -11,7 +12,7 @@ import cv2
 import httpx
 import numpy as np
 import pytest
-from mcp import Client
+from mcp import Client, StdioServerParameters
 from typer.testing import CliRunner
 
 from eventproof import pipeline
@@ -99,8 +100,6 @@ def run(video: Path, config: Config, store: RunStore, monkeypatch: pytest.Monkey
 @pytest.mark.parametrize(
     ("raw", "problem"),
     [
-        ({}, "lines"),
-        ({"lines": {}}, "lines"),
         ({"lines": {"x": {"a": [1, 1], "b": [1, 1]}}}, "two different ends"),
         ({"lines": LINES, "rat": 5}, "rat"),
         ({"lines": LINES, "verify": {"frames": 1}}, "verify.frames"),
@@ -110,6 +109,11 @@ def run(video: Path, config: Config, store: RunStore, monkeypatch: pytest.Monkey
 def test_a_bad_configuration_says_what_is_wrong(raw: object, problem: str) -> None:
     with pytest.raises(ConfigError, match=problem):
         parse(raw)
+
+
+def test_counting_needs_a_line(video: Path, store: RunStore) -> None:
+    with pytest.raises(ConfigError, match="lines"):
+        pipeline.count(video, Config(), store)
 
 
 def test_info_prints_the_size_lines_are_placed_by(video: Path) -> None:
@@ -278,6 +282,20 @@ async def test_an_agent_cannot_leave_the_video_folder(
         for name in ("../secret.mp4", str(secret), "missing.mp4"):
             reply = await agent.call_tool("count_crossings", {"video": name, "lines": LINES})
             assert reply.is_error
+
+
+@pytest.mark.anyio
+async def test_the_command_serves_an_agent_over_stdio(video: Path, tmp_path: Path) -> None:
+    command = StdioServerParameters(
+        command=str(Path(sys.executable).with_name("eventproof")),
+        args=["mcp", str(video.parent), "--runs", str(tmp_path / "runs")],
+    )
+    async with Client(command) as agent:
+        names = {tool.name for tool in (await agent.list_tools()).tools}
+        assert {"list_videos", "count_crossings", "verify_events", "get_evidence"} <= names
+        videos = await agent.call_tool("list_videos")
+        assert videos.structured_content is not None
+        assert videos.structured_content["result"][0]["name"] == "street.mp4"
 
 
 @pytest.fixture

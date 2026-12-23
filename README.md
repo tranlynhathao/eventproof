@@ -8,7 +8,7 @@ uv sync
 uv run eventproof fetch                                      # the detector, 21 MB
 uv run eventproof count street.mp4 -c examples/street.yaml   # count, and save the run
 uv run eventproof verify last                                # ask the model about doubtful events
-uv run eventproof mcp videos/ -c examples/street.yaml        # the same tools for an agent
+uv run eventproof mcp videos/                                # the same tools for an agent
 ```
 
 The tracker and the line counter are a port of

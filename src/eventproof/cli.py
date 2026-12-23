@@ -32,6 +32,10 @@ app = typer.Typer(
 ConfigOption = Annotated[
     Path, typer.Option("--config", "-c", help="Configuration file", envvar="EVENTPROOF_CONFIG")
 ]
+OptionalConfigOption = Annotated[
+    Path | None,
+    typer.Option("--config", "-c", help="Configuration file", envvar="EVENTPROOF_CONFIG"),
+]
 RunsOption = Annotated[
     Path, typer.Option("--runs", help="Folder of saved runs", envvar="EVENTPROOF_RUNS")
 ]
@@ -179,11 +183,13 @@ def schema() -> None:
 @app.command()
 def mcp(
     videos: Annotated[Path, typer.Argument(help="The only folder agents may read videos from")],
-    config: ConfigOption = DEFAULT_CONFIG,
+    config: OptionalConfigOption = None,
     runs: RunsOption = DEFAULT_RUNS,
 ) -> None:
     """Serve the tools to an agent over MCP, on stdin and stdout."""
     from .server import build
 
     with readable_errors():
-        build(videos, RunStore(runs), load(config)).run("stdio")
+        # Agents draw their own lines, so a configuration only changes the defaults.
+        settings = load(config) if config else Config()
+        build(videos, RunStore(runs), settings).run("stdio")

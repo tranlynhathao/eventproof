@@ -62,6 +62,8 @@ def count(
     progress: Callable[[float], None] = lambda _: None,
 ) -> Run:
     """Count the vehicles in a video and save the run. `progress` gets the share done."""
+    if not config.lines:
+        raise ConfigError("lines: draw at least one to count on")
     info = probe(video)
     for name, line in config.lines.items():
         for x, y in (line.a, line.b):
