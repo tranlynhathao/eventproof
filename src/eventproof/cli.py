@@ -14,7 +14,7 @@ import typer
 
 from . import pipeline
 from .config import Config, ConfigError, load
-from .detector import VideoError
+from .detector import VideoError, probe
 from .runs import Run, RunNotFoundError, RunStore
 from .verify import ChatModel, VerifierError, verify_run
 
@@ -99,6 +99,14 @@ def fetch(
         to.parent.mkdir(parents=True, exist_ok=True)
         to.write_bytes(data.content)
         typer.echo(f"saved {to}", err=True)
+
+
+@app.command()
+def info(video: Annotated[Path, typer.Argument()]) -> None:
+    """Print a video's size in pixels, length and frame rate, to place lines by."""
+    with readable_errors():
+        v = probe(video)
+        typer.echo(f"{v.width}x{v.height}  {v.seconds:.1f} s  {v.fps:.0f} frames/s")
 
 
 @app.command()
