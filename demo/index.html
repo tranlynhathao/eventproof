@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>eventproof: counts you can check</title>
+    <meta
+      name="description"
+      content="Replay a vehicle count event by event: the moment in the video, why it is doubtful, and the two photos a vision model compared."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="preload" href="fonts/barlow-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="app.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="play" viewBox="0 0 24 24">
+        <path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></symbol>
+      <symbol id="previous" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol>
+      <symbol id="next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
+    </svg>
+
+    <header>
+      <h1>eventproof</h1>
+      <p>A vehicle count is a list of events. Pick one and see whether you agree with it.</p>
+      <a href="https://github.com/tranlynhathao/eventproof">Source on GitHub</a>
+    </header>
+
+    <main>
+      <div class="clips" id="clips" role="group" aria-label="Clip"></div>
+
+      <div class="desk">
+        <section class="watch" aria-label="Video and events">
+          <div class="stage">
+            <video id="video" muted playsinline preload="auto"></video>
+            <canvas id="overlay" aria-hidden="true"></canvas>
+            <p id="notice" role="status">Loading the count</p>
+          </div>
+          <div class="controls">
+            <button type="button" id="toggle">
+              <svg aria-hidden="true"><use href="#play" /></svg><span>Play clip</span>
+            </button>
+            <output id="clock">0.0 s</output>
+            <ul class="legend" aria-label="Marks">
+              <li><i class="mark"></i>counted</li>
+              <li><i class="mark doubtful"></i>doubtful</li>
+              <li><i class="mark rejected"></i>rejected by the model</li>
+              <li><i class="gap"></i>missed vehicle</li>
+            </ul>
+          </div>
+          <div class="lanes" id="lanes"></div>
+        </section>
+
+        <section class="event" id="event" aria-label="Selected event" aria-live="polite"></section>
+      </div>
+
+      <div class="more">
+        <section class="score" aria-labelledby="score-title">
+          <h2 id="score-title">Should the model decide?</h2>
+          <p>
+            Each event was compared with a count made by hand. Remove what the model rejects and see what happens to the
+            count.
+          </p>
+          <label class="switch"><input type="checkbox" id="remove" /><span>Remove rejected events</span></label>
+          <div class="scroll"><table id="scores"></table></div>
+          <p class="note" id="finding"></p>
+        </section>
+
+        <section class="agent" aria-labelledby="agent-title">
+          <h2 id="agent-title">Give it to an agent</h2>
+          <p>The page replays recorded runs. The same tools count your own videos over MCP:</p>
+          <pre><code>uv run eventproof mcp videos/</code></pre>
+          <dl id="tools"></dl>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <p id="recorded"></p>
+      <p>
+        Built on NVIDIA Cosmos. Clips from Pexels:
+        <a href="https://www.pexels.com/video/13275193/">13275193</a>,
+        <a href="https://www.pexels.com/video/13275194/">13275194</a>,
+        <a href="https://www.pexels.com/video/31934337/">31934337</a>,
+        <a href="https://www.pexels.com/video/39119259/">39119259</a>,
+        <a href="https://www.pexels.com/video/36135626/">36135626</a>. Detector and hand counts from
+        <a href="https://github.com/tranlynhathao/Traffic-Line-Counter">Traffic Line Counter</a>.
+      </p>
+    </footer>
+  </body>
+</html>
