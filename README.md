@@ -4,6 +4,9 @@ Video counting tools for AI agents, where every count can be checked. eventproof
 line in front of a fixed camera, keeps each one as an event with its evidence, and has a vision language model
 compare photos of the doubtful ones.
 
+**[Replay a count in the browser](https://tranlynhathao.github.io/eventproof/)**: five street clips, every event, and
+what the model said about it.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/tools.dark.svg">
   <img src="docs/tools.light.svg" width="880" alt="Frames of a video from a fixed camera go to a vehicle detector, its boxes to a tracker, and the paths to a line counter, which writes events into a run. An agent or a person reads the run through MCP tools or the command line. For a doubtful event, two photos go to a vision model, which answers whether they show the same vehicle.">
@@ -62,6 +65,7 @@ time and direction match a vehicle of the hand count.
 | `src/eventproof/server.py`, `cli.py` | MCP tools and the command line |
 | `src/eventproof/runs.py` | what a saved run holds |
 | `eval` | hand counts, detections and the model's answers |
+| `demo` | the page that replays recorded runs |
 
 The tracker and counter are ported from [Traffic Line Counter](https://github.com/tranlynhathao/Traffic-Line-Counter),
 which also provides the detector; a test checks that both give the same events.
@@ -69,7 +73,7 @@ which also provides the detector; a test checks that both give the same events.
 ## License
 
 [Apache 2.0](LICENSE). The detector is D-FINE Small, also Apache 2.0. The clips are from Pexels and are not included.
-Icons in the diagram are from [Lucide](https://lucide.dev) (ISC).
+The demo uses the Barlow typeface ([OFL](demo/fonts/OFL.txt)). Icons are from [Lucide](https://lucide.dev) (ISC).
 
 Built on NVIDIA Cosmos. The model is not included and has
 [its own licence](https://huggingface.co/nvidia/Cosmos-Reason2-2B).
